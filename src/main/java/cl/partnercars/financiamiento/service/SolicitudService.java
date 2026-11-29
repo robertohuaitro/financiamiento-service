@@ -1,6 +1,7 @@
 package cl.partnercars.financiamiento.service;
 
 import cl.partnercars.financiamiento.dto.SolicitudRequest;
+import cl.partnercars.financiamiento.evento.SolicitudCreadaEvento;
 import cl.partnercars.financiamiento.exception.ConflictoException;
 import cl.partnercars.financiamiento.exception.RecursoNoEncontradoException;
 import cl.partnercars.financiamiento.exception.SolicitudInvalidaException;
@@ -10,6 +11,7 @@ import cl.partnercars.financiamiento.model.SolicitudFinanciamiento;
 import cl.partnercars.financiamiento.repository.SolicitudFinanciamientoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +24,7 @@ public class SolicitudService {
 
     private final SolicitudFinanciamientoRepository solicitudRepository;
     private final EntidadFinancieraService entidadFinancieraService;
+    private final ApplicationEventPublisher eventos;
 
     @Transactional(readOnly = true)
     public List<SolicitudFinanciamiento> listar(Long entidadId, EstadoSolicitud estado) {
@@ -54,6 +57,7 @@ public class SolicitudService {
         SolicitudFinanciamiento creada = solicitudRepository.save(solicitud);
         log.info("Solicitud {} creada para el vehículo {} con {} ({} cuotas)",
                 creada.getId(), creada.getVehiculoId(), entidad.getNombre(), creada.getCuotas());
+        eventos.publishEvent(SolicitudCreadaEvento.desde(creada));
         return creada;
     }
 

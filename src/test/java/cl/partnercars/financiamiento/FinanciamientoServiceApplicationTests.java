@@ -1,14 +1,21 @@
 package cl.partnercars.financiamiento;
 
+import cl.partnercars.financiamiento.evento.PublicadorEventos;
+import cl.partnercars.financiamiento.evento.SolicitudCreadaEvento;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -28,6 +35,9 @@ class FinanciamientoServiceApplicationTests {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @MockitoBean
+    private PublicadorEventos publicadorEventos;
 
     @Test
     void listarEntidadesNoRequiereToken() throws Exception {
@@ -142,6 +152,32 @@ class FinanciamientoServiceApplicationTests {
 
         mockMvc.perform(get("/entidades-financieras/" + idEntidad))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void crearSolicitudPublicaElEventoDespuesDelCommit() throws Exception {
+        long idEntidad = crearEntidad("Banco Eventos", 60);
+        long idSolicitud = crearSolicitud(idEntidad);
+
+        verify(publicadorEventos).publicar(argThat(evento ->
+                SolicitudCreadaEvento.TIPO.equals(evento.evento())
+                        && evento.idSolicitud() == idSolicitud
+                        && evento.entidadFinancieraId() == idEntidad
+                        && evento.vehiculoId() == 1L
+                        && evento.pie() == 4000000L
+                        && evento.cuotas() == 48
+                        && evento.fecha() != null));
+    }
+
+    @Test
+    void solicitudRechazadaPorValidacionNoPublicaEvento() throws Exception {
+        long idEntidad = crearEntidad("Banco Sin Eventos", 24);
+        mockMvc.perform(post("/solicitudes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpoSolicitud(idEntidad, 36)))
+                .andExpect(status().isBadRequest());
+
+        verify(publicadorEventos, never()).publicar(any());
     }
 
     private long crearEntidad(String nombre, int plazoMaximo) throws Exception {
